@@ -523,6 +523,7 @@ properties, not one:
 | Chunking threshold | Files ≥ 1 MB are automatically split and uploaded in parallel; smaller files are stored whole. |
 | Deduplication scope | Global. Identical content is stored once, even when different services upload it. Each service still needs its own upload to read the file: a download only works with a `service_name` that has uploaded that content. |
 | Uploads in progress | Uploads are processed one at a time. A large upload does not block downloads; they keep being served while it runs. |
+| Large downloads | Files of 1 MB and above are streamed piece by piece, so a full download starts at once and carries `Content-Length`. |
 | Range requests | One range per request. Supported forms: `bytes=a-b`, `bytes=a-`, `bytes=-n`. See [Range requests](#range-requests). |
 | Compression | Applied automatically based on file type — text and documents are compressed; already-compressed media (audio, video, images) is stored as-is. |
 | Re-uploading the same file | Returns the existing `content_id` with `"deduplicated": true` — no new bytes are written, but a new upload record is still logged. |
