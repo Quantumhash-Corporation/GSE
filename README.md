@@ -81,7 +81,8 @@ accident.
 **Play it, don't just download it**
 Audio and video are served with correct content types and HTTP range
 support, so a browser's built-in player can seek to any point instead of
-forcing a download.
+forcing a download. A range request decrypts only the part of the file it
+asks for, so seeking in a 1.4 GB recording answers in well under a second.
 
 **One URL, no expiry**
 The link GSE gives you back is permanent — no signing, no fifteen-minute
@@ -189,7 +190,7 @@ Send as `multipart/form-data`.
 | `file` | yes | The file being uploaded, any type or size. |
 | `service_name` | yes | Your service's slug. Determines which bucket the file lands in. |
 
-**201 response**
+**200 response**
 
 ```json
 {
@@ -211,6 +212,30 @@ Returns the decrypted, decompressed file with a correct `Content-Type` and
 in place instead of downloading them. Requires `?service_name=` as a query
 parameter — it must match the service the file was uploaded under, or the
 request 404s.
+
+#### Range requests
+
+Send a `Range` header to fetch part of a file. Browsers' audio and video
+players do this on their own when you seek.
+
+| `Range` header | Returns |
+|---|---|
+| `bytes=0-99` | Bytes 0 to 99 (the first 100 bytes). |
+| `bytes=1000-` | From byte 1000 to the end of the file. |
+| `bytes=-500` | The last 500 bytes of the file. |
+
+| Status | When |
+|---|---|
+| `200` | No `Range` header. The whole file is returned, with `Accept-Ranges: bytes`. |
+| `206 Partial Content` | A valid range. The response carries `Content-Range: bytes start-end/total` and `Content-Length`. |
+| `416 Range Not Satisfiable` | The range starts past the end of the file (the response carries `Content-Range: bytes */total`), or the header is malformed. |
+
+Only one range per request is served. If a header lists several ranges,
+only the first one is returned.
+
+For large files, only the requested part is decrypted, so a seek near the
+end of a long recording is as fast as one near the start. For big media,
+prefer range requests over downloading the whole file in one response.
 
 ---
 
@@ -399,7 +424,8 @@ step, no extra request to "unlock" it first.
 disposition, so they render in the browser rather than downloading.
 
 **Audio & video** — range requests are supported, so native players can
-seek anywhere in the file instead of only playing from the start.
+seek anywhere in the file instead of only playing from the start. See
+[Range requests](#range-requests) for the exact headers and status codes.
 
 > **Handing a URL to a third party**
 > Because download URLs need no API key, they're safe to pass directly to
@@ -421,9 +447,9 @@ removes a whole class of integration friction (expiring links, proxy
 servers, signature mismatches). It's safe because of three separate
 properties, not one:
 
-- **Bucket isolation** — a file lives only inside its own service's
-  bucket. Requesting it with any other `service_name` resolves to
-  nothing — a clean 404, not a permission error that reveals the file
+- **Service isolation** — a file can only be read with a `service_name`
+  that uploaded it. Requesting it with any other `service_name` resolves
+  to nothing — a clean 404, not a permission error that reveals the file
   exists.
 - **Unguessable IDs** — `content_id` is a 64-character cryptographic
   hash. There's no sequential ID, no predictable pattern to walk through.
@@ -448,10 +474,12 @@ properties, not one:
 | Behaviour | Detail |
 |---|---|
 | Chunking threshold | Files ≥ 1 MB are automatically split and uploaded in parallel; smaller files are stored whole. |
-| Deduplication scope | Per service. Identical content uploaded twice under the same `service_name` is stored once; different services each keep their own copy. |
+| Deduplication scope | Global. Identical content is stored once, even when different services upload it. Each service still needs its own upload to read the file: a download only works with a `service_name` that has uploaded that content. |
+| Uploads in progress | Uploads are processed one at a time. A large upload does not block downloads; they keep being served while it runs. |
+| Range requests | One range per request. Supported forms: `bytes=a-b`, `bytes=a-`, `bytes=-n`. See [Range requests](#range-requests). |
 | Compression | Applied automatically based on file type — text and documents are compressed; already-compressed media (audio, video, images) is stored as-is. |
 | Re-uploading the same file | Returns the existing `content_id` with `"deduplicated": true` — no new bytes are written, but a new upload record is still logged. |
-| Deleting a file | Not exposed to clients directly. Files are cleaned up automatically once nothing references them — talk to the platform team if you need something removed sooner. |
+| Deleting a file | Not exposed to clients. Talk to the platform team if you need something removed. |
 
 ---
 
