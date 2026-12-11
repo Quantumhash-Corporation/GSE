@@ -52,6 +52,7 @@ https://gse.quantumhash.me/v1/objects/a1c9...f0e2/content?service_name=billing-s
 - [Security model](#security-model)
 - [Limits & behaviour](#limits--behaviour)
 - [FAQ](#faq)
+- [Changelog](#changelog)
 
 ---
 
@@ -523,6 +524,7 @@ properties, not one:
 | Chunking threshold | Files ≥ 1 MB are automatically split and uploaded in parallel; smaller files are stored whole. |
 | Deduplication scope | Global. Identical content is stored once, even when different services upload it. Each service still needs its own upload to read the file: a download only works with a `service_name` that has uploaded that content. |
 | Uploads in progress | Uploads are processed one at a time. A large upload does not block downloads; they keep being served while it runs. |
+| Large uploads | Files of 1 MB and above are read and stored piece by piece, so upload size is not limited by server memory. |
 | Large downloads | Files of 1 MB and above are streamed piece by piece, so a full download starts at once and carries `Content-Length`. |
 | Range requests | One range per request. Supported forms: `bytes=a-b`, `bytes=a-`, `bytes=-n`. See [Range requests](#range-requests). |
 | Compression | Applied automatically based on file type — text and documents are compressed; already-compressed media (audio, video, images) is stored as-is. |
@@ -539,7 +541,7 @@ Almost always an ID mix-up — check that the URL uses `content_id`, not
 
 **Do I need to provision a bucket before my first upload?**
 No. The first upload with a new `service_name` creates its bucket
-automatically.
+automatically, including when that first file is large.
 
 **Can I use the same `service_name` across environments (staging, prod)?**
 Don't — use a distinct name per environment (e.g.
@@ -547,13 +549,39 @@ Don't — use a distinct name per environment (e.g.
 separate.
 
 **Is there a file size limit?**
-Large files are supported and chunked automatically. If you're regularly
+Large files are supported and chunked automatically. Uploads and
+downloads are both handled piece by piece, so GSE never needs to hold a
+whole file in memory. If you're regularly
 moving multi-gigabyte files, check with the platform team so upstream
 proxy limits are sized to match.
 
 **What happens if I upload the exact same file twice?**
 You get the same `content_id` back both times, with
 `"deduplicated": true` on the second response. No extra storage is used.
+
+---
+
+## Changelog
+
+### v1.2
+
+- **Fast seeking.** A range request decrypts only the part of the file it
+  asks for. Seeking in a 1.4 GB recording now answers in about 0.25
+  seconds instead of about 45.
+- **Suffix ranges fixed.** `bytes=-500` now returns the last 500 bytes of
+  the file. It used to return the first 501.
+- **Streamed downloads.** Full downloads of files of 1 MB and above are
+  streamed piece by piece and carry `Content-Length`.
+- **Streamed uploads.** Large uploads are read and stored piece by piece
+  instead of being held in memory.
+- **First upload to a new service.** A large first upload with a new
+  `service_name` no longer fails while its bucket is being created.
+- **Docs.** Range request reference, a Rust upload example, the upload
+  response status (`200`), and the global deduplication scope.
+
+### v1
+
+- First release.
 
 ---
 
