@@ -47,6 +47,7 @@ https://gse.quantumhash.me/v1/objects/a1c9...f0e2/content?service_name=billing-s
   - [Python](#python)
   - [PHP](#php)
   - [Go](#go)
+  - [Rust](#rust)
 - [Serving files back](#serving-files-back)
 - [Security model](#security-model)
 - [Limits & behaviour](#limits--behaviour)
@@ -241,7 +242,7 @@ prefer range requests over downloading the whole file in one response.
 
 ## Upload a file — by language
 
-The same request, in five languages. Replace the placeholder key and
+The same request, in six languages. Replace the placeholder key and
 service name with your own.
 
 ### cURL
@@ -406,6 +407,52 @@ func UploadToGSE(filePath string) (*UploadResult, error) {
 	json.NewDecoder(resp.Body).Decode(&result)
 	result.URL = fmt.Sprintf("%s/v1/objects/%s/content?service_name=%s", apiURL, result.ContentID, serviceName)
 	return &result, nil
+}
+```
+
+### Rust
+
+```rust
+// Cargo.toml:
+// reqwest = { version = "0.12", features = ["blocking", "multipart", "json"] }
+// serde = { version = "1", features = ["derive"] }
+use serde::Deserialize;
+use std::env;
+use std::error::Error;
+
+#[derive(Debug, Deserialize)]
+pub struct UploadResult {
+    pub content_id: String,
+    pub deduplicated: bool,
+    #[serde(skip)]
+    pub url: String,
+}
+
+pub fn upload_to_gse(file_path: &str) -> Result<UploadResult, Box<dyn Error>> {
+    let api_url = env::var("GSE_API_URL")?; // https://gse.quantumhash.me
+    let api_key = env::var("GSE_API_KEY")?;
+    let service_name = env::var("GSE_SERVICE_NAME")?;
+
+    let form = reqwest::blocking::multipart::Form::new()
+        .text("service_name", service_name.clone())
+        .file("file", file_path)?;
+
+    let resp = reqwest::blocking::Client::new()
+        .post(format!("{api_url}/v1/uploads"))
+        .header("X-API-Key", api_key)
+        .multipart(form)
+        .send()?;
+
+    if !resp.status().is_success() {
+        return Err(format!("GSE upload failed: {}", resp.status()).into());
+    }
+
+    let mut result: UploadResult = resp.json()?;
+    result.url = format!(
+        "{api_url}/v1/objects/{}/content?service_name={service_name}",
+        result.content_id
+    );
+    Ok(result)
 }
 ```
 
